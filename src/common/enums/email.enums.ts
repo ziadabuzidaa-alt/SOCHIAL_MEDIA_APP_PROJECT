@@ -1,0 +1,4 @@
+export enum EmailEnum {
+  CONFIRM_EMAIL = "CONFIRM EMAIL",
+  FORGET_PASSWORD = "FORGET PASSWORD",
+}

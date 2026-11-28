@@ -1,0 +1,5 @@
+node_modules
+dist
+.env*
+*-firebase-adminsdk-*.json
+firebase_FE_.txt
