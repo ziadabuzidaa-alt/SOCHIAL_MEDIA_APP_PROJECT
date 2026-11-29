@@ -20,10 +20,13 @@ import chalk from "chalk";
 import geoip from "geoip-lite";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import morgan from "morgan";
+
 const s3WriteStream = promisify(pipeline);
+
 const bootstrap = async (): Promise<void> => {
   const app: express.Express = express();
-  // app MiddleWare
+
+  app.set("trust proxy", 1);
 
   const corsOptions: CorsOptions = {
     origin: (origin, callback) => {
@@ -34,11 +37,12 @@ const bootstrap = async (): Promise<void> => {
       }
     },
   };
+
   const limmiter = rateLimit({
-    windowMs: 2 * 60 * 100,
+    windowMs: 2 * 60 * 1000,
     limit: async (req: Request) => {
       const geo = geoip.lookup(req.ip ?? "");
-      return geo?.country === "EG" ? 5 : 0;
+      return geo?.country === "EG" ? 5 : 20;
     },
     legacyHeaders: true,
     skipSuccessfulRequests: true,
@@ -49,8 +53,9 @@ const bootstrap = async (): Promise<void> => {
     },
     keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? "", 56)}-${req.path}`,
   });
-  app.use(express.json(), cors(), limmiter, helmet(), morgan("dev"));
-  app.set("trust proxy", 1);
+
+  app.use(express.json(), cors(), helmet(), morgan("dev"));
+
   app.all(
     "/graphql",
     authentication(),
@@ -59,13 +64,14 @@ const bootstrap = async (): Promise<void> => {
       context: (req) => ({ user: req.raw.user, decoded: req.raw.decoded }),
     }),
   );
-  // application Routing
-  app.use("/auth", authRouter);
+
+  app.use("/auth", limmiter, authRouter);
   app.use("/user", userRouter);
   app.use("/post", postRouter);
   app.use("/comment", commentRouter);
   app.use("/story", storyRouter);
   app.use("/chat", chatRouter);
+
   app.get(
     "/uploads/*path",
     async (
@@ -92,6 +98,7 @@ const bootstrap = async (): Promise<void> => {
       return await s3WriteStream(Body as NodeJS.ReadableStream, res);
     },
   );
+
   app.get(
     "/preSigned/*path",
     async (
@@ -114,29 +121,6 @@ const bootstrap = async (): Promise<void> => {
     },
   );
 
-  // app.post(
-  //   "/send-notification",
-  //   async (req: express.Request, res: express.Response) => {
-  //     try {
-  //       const { token } = req.body;
-  //       if (!token) {
-  //         return res.status(400).json({ message: "Token is required" });
-  //       }
-  //       await notificationService.sendNotification({
-  //         token,
-  //         data: {
-  //           title: "Backend",
-  //           body: "Hello World",
-  //         },
-  //       });
-
-  //       return res.status(200).json({ message: "Notification sent" });
-  //     } catch (err: any) {
-  //       console.error("FCM error:", err);
-  //       return res.status(400).json({ message: err.message });
-  //     }
-  //   },
-  // );
   app.get(
     "/",
     (
@@ -147,6 +131,7 @@ const bootstrap = async (): Promise<void> => {
       return res.status(200).json({ message: "Landing Page" });
     },
   );
+
   app.get(
     "/*dummy",
     (
@@ -157,11 +142,11 @@ const bootstrap = async (): Promise<void> => {
       return res.status(404).json({ message: "Invalid Routing" });
     },
   );
-  // global Error Handler
+
   app.use(globalErrorHandler);
-  // connecting to DB
+
   await connectDB();
-  // connect with Redis
+
   await redisServices.connect();
 
   const httpServer = app.listen(port, () => {
@@ -172,4 +157,5 @@ const bootstrap = async (): Promise<void> => {
     chalk.bgGreen(chalk.white(`Application Bootstraped Successfully👌`)),
   );
 };
+
 export default bootstrap;
